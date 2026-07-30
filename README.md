@@ -1,16 +1,3 @@
 # serkom_application
-
 A new Flutter project.
-
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Bakery E-Commerce is a mobile application developed using Flutter and Dart. The application allows users to browse bakery products, view product details, add items to the shopping cart, manage orders, and complete the checkout process. This project was created as a portfolio to demonstrate Flutter mobile development and clean application architecture.
