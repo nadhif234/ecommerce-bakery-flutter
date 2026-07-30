@@ -2,9 +2,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:image_picker/image_picker.dart'; // Impor pustaka kamera & galeri
+import 'package:image_picker/image_picker.dart'; 
 import 'login_page.dart';
-import 'admin_page.dart';
+import 'edit_profile_page.dart'; 
+import 'riwayat_page.dart'; // Impor halaman riwayat belanja asli
+import 'alamat_page.dart'; // Impor halaman daftar alamat asli
+import 'payment_methods_page.dart'; // Impor halaman metode pembayaran asli
+import 'favorites_page.dart'; // Impor halaman roti favorit asli
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -16,22 +20,19 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   final ImagePicker _picker = ImagePicker();
 
-  // Fungsi untuk memicu kamera atau galeri ponsel
   Future<void> _pickImage(ImageSource source, String uid) async {
     try {
       final XFile? pickedFile = await _picker.pickImage(
         source: source,
-        imageQuality: 50, // Mengompres ukuran gambar agar ringan dimuat
+        imageQuality: 50,
       );
 
       if (pickedFile != null) {
-        // Menyimpan jalur lokasi gambar lokal ke Firestore
-        await FirebaseFirestore.instance.collection('users').doc(uid).update({
+        await FirebaseFirestore.instance.collection('users').doc(uid).set({
           'profile_image_path': pickedFile.path,
-        });
+        }, SetOptions(merge: true));
 
         if (!mounted) return;
-        setState(() {}); // Memperbarui tampilan avatar di layar secara real-time
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Foto profil berhasil diperbarui!')),
         );
@@ -39,12 +40,11 @@ class _ProfilePageState extends State<ProfilePage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengambil gambar: $e')),
+        SnackBar(content: Text('Gagal menyimpan gambar: $e')),
       );
     }
   }
 
-  // Membuat dialog pilihan sumber gambar (BottomSheet) dari bawah layar
   void _showPickImageDialog(BuildContext context, String uid) {
     showModalBottomSheet(
       context: context,
@@ -82,7 +82,6 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  // Fungsi pembantu untuk memuat gambar dari file lokal secara aman
   Widget _buildAvatar(String? path) {
     if (path != null && path.isNotEmpty && File(path).existsSync()) {
       return CircleAvatar(
@@ -90,7 +89,6 @@ class _ProfilePageState extends State<ProfilePage> {
         backgroundImage: FileImage(File(path)),
       );
     }
-    // Tampilan default jika foto profil belum diatur
     return const CircleAvatar(
       radius: 46,
       backgroundColor: Color(0xFFC68B59),
@@ -110,9 +108,47 @@ class _ProfilePageState extends State<ProfilePage> {
         elevation: 0
       ),
       body: user == null
-          ? const Center(child: Text("Silakan login"))
-          : FutureBuilder<DocumentSnapshot>(
-              future: FirebaseFirestore.instance.collection('users').doc(user.uid).get(),
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32.0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.account_circle_outlined, size: 85, color: Color(0xFFC68B59)),
+                    const SizedBox(height: 16),
+                    const Text(
+                      "Belum Masuk Akun",
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF4E342E)),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      "Yuk, masuk ke akun Anda sekarang untuk memantau profil pribadi, memesan roti hangat, dan melihat riwayat belanja!",
+                      style: TextStyle(color: Colors.grey, fontSize: 13),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 28),
+                    ElevatedButton(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (context) => const LoginPage()),
+                        ).then((_) {
+                          setState(() {}); 
+                        });
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFC68B59),
+                        minimumSize: const Size(200, 48),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                      ),
+                      child: const Text("Masuk Sekarang", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : StreamBuilder<DocumentSnapshot>(
+              stream: FirebaseFirestore.instance.collection('users').doc(user.uid).snapshots(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator(color: Color(0xFFC68B59)));
@@ -126,7 +162,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   var data = snapshot.data!.data() as Map<String, dynamic>;
                   nama = data['nama'] ?? nama;
                   telepon = data['telepon'] ?? telepon;
-                  imagePath = data['profile_image_path']; // Memuat lokasi gambar dari Firestore
+                  imagePath = data['profile_image_path'];
                 }
 
                 return Padding(
@@ -134,7 +170,6 @@ class _ProfilePageState extends State<ProfilePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Sesi Avatar Profil Interaktif
                       Center(
                         child: Column(
                           children: [
@@ -143,7 +178,6 @@ class _ProfilePageState extends State<ProfilePage> {
                               child: Stack(
                                 children: [
                                   _buildAvatar(imagePath),
-                                  // Tombol Kamera Melingkar di Pojok Kanan Bawah Foto
                                   const Positioned(
                                     bottom: 0,
                                     right: 0,
@@ -172,21 +206,39 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                       const SizedBox(height: 25),
                       
-                      // List Menu Opsi Profil
+                      // SELURUH LIST MENU SEKARANG TELAH TERINTEGRASI SECARA FUNGSIONAL
                       Expanded(
                         child: ListView(
                           children: [
-                            _buildProfileTile(context, Icons.assignment_outlined, "Pesanan Saya"),
-                            _buildProfileTile(context, Icons.location_on_outlined, "Daftar Alamat"),
-                            _buildProfileTile(context, Icons.payment, "Metode Pembayaran"),
-                            _buildProfileTile(context, Icons.favorite_outline, "Favorit Saya"),
-                            
-                            // Akses khusus Panel Admin untuk Asesor
                             _buildProfileTile(
                               context, 
-                              Icons.admin_panel_settings, 
-                              "Panel Admin (Khusus Asesor)", 
-                              targetPage: const AdminPage()
+                              Icons.edit_outlined, 
+                              "Edit Profil",
+                              targetPage: EditProfilePage(currentNama: nama, currentTelepon: telepon),
+                            ),
+                            _buildProfileTile(
+                              context, 
+                              Icons.assignment_outlined, 
+                              "Pesanan Saya",
+                              targetPage: const RiwayatPage(), // Hubungkan ke Riwayat
+                            ),
+                            _buildProfileTile(
+                              context, 
+                              Icons.location_on_outlined, 
+                              "Daftar Alamat",
+                              targetPage: const AlamatPage(), // Hubungkan ke Alamat
+                            ),
+                            _buildProfileTile(
+                              context, 
+                              Icons.payment, 
+                              "Metode Pembayaran",
+                              targetPage: const PaymentMethodsPage(), // Hubungkan ke Metode Pembayaran
+                            ),
+                            _buildProfileTile(
+                              context, 
+                              Icons.favorite_outline, 
+                              "Favorit Saya",
+                              targetPage: const FavoritesPage(), // Hubungkan ke Favorit
                             ),
                           ],
                         ),

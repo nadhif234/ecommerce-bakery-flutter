@@ -1,8 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'checkout_page.dart';
-import 'login_page.dart'; // Impor LoginPage
+import 'login_page.dart';
 
 class DetailProdukPage extends StatefulWidget {
   final Map<String, dynamic> produk;
@@ -15,6 +16,7 @@ class DetailProdukPage extends StatefulWidget {
 class _DetailProdukPageState extends State<DetailProdukPage> {
   int _quantity = 1;
   bool _isDrafting = false;
+  bool _isAddingToCart = false; // Indikator loading simpan keranjang
 
   void _tambahJumlah() {
     setState(() {
@@ -30,21 +32,88 @@ class _DetailProdukPageState extends State<DetailProdukPage> {
     }
   }
 
+  Widget _buildProductImage(String? path) {
+    if (path == null || path.isEmpty) {
+      return const Icon(Icons.bakery_dining, size: 50, color: Color(0xFFC68B59));
+    }
+    if (path.startsWith('http')) {
+      return Image.network(
+        path,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => const Icon(Icons.broken_image, size: 50, color: Color(0xFFC68B59)),
+      );
+    }
+    if (File(path).existsSync()) {
+      return Image.file(
+        File(path),
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => const Icon(Icons.broken_image, size: 50, color: Color(0xFFC68B59)),
+      );
+    }
+    return const Icon(Icons.bakery_dining, size: 50, color: Color(0xFFC68B59));
+  }
+
+  // FUNGSI KERANJANG: Menyimpan draf pesanan roti beserta jumlahnya ke Firestore sub-koleksi 'cart'
+  Future<void> _masukkanKeranjang() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _bawaKeLogin();
+      return;
+    }
+
+    setState(() => _isAddingToCart = true);
+    try {
+      int totalHarga = widget.produk['harga'] * _quantity;
+
+      // Menyimpan barang ke sub-koleksi keranjang Firestore milik UID ini
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).collection('cart').doc(widget.produk['nama']).set({
+        'nama': widget.produk['nama'],
+        'harga': widget.produk['harga'],
+        'gambar': widget.produk['gambar'],
+        'jumlah': _quantity,
+        'total_harga': totalHarga,
+        'timestamp': FieldValue.serverTimestamp(),
+      });
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Roti berhasil ditambahkan ke keranjang belanja!')),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal memasukkan keranjang: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isAddingToCart = false);
+    }
+  }
+
+  void _bawaKeLogin() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Silakan login terlebih dahulu untuk melakukan pemesanan!')),
+    );
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const LoginPage()),
+    ).then((_) {
+      setState(() {});
+    });
+  }
+
+  Future<void> _toggleFavorite(String uid, bool isFav) async {
+    final docRef = FirebaseFirestore.instance.collection('users').doc(uid).collection('favorites').doc(widget.produk['nama']);
+    if (isFav) {
+      await docRef.delete();
+    } else {
+      await docRef.set(widget.produk);
+    }
+  }
+
   Future<void> _buatDrafPesanan() async {
     final user = FirebaseAuth.instance.currentUser;
 
-    // PROTEKSI LOGIN (Jika pembeli adalah tamu/belum login, arahkan ke LoginPage)
     if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Silakan login terlebih dahulu untuk melanjutkan pemesanan!')),
-      );
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (context) => const LoginPage()),
-      ).then((_) {
-        // Refresh halaman saat kembali dari login
-        setState(() {});
-      });
+      _bawaKeLogin();
       return;
     }
 
@@ -101,6 +170,8 @@ class _DetailProdukPageState extends State<DetailProdukPage> {
 
   @override
   Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
     return Scaffold(
       backgroundColor: const Color(0xFFFFF8F0),
       appBar: AppBar(
@@ -112,20 +183,44 @@ class _DetailProdukPageState extends State<DetailProdukPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              height: 250,
-              width: double.infinity,
-              decoration: const BoxDecoration(
-                borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(30),
-                  bottomRight: Radius.circular(30),
+            Stack(
+              children: [
+                Container(
+                  height: 250,
+                  width: double.infinity,
+                  decoration: const BoxDecoration(
+                    borderRadius: BorderRadius.only(
+                      bottomLeft: Radius.circular(30),
+                      bottomRight: Radius.circular(30),
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: _buildProductImage(widget.produk['gambar']),
                 ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Image.network(
-                widget.produk['gambar'],
-                fit: BoxFit.cover,
-              ),
+                if (user != null)
+                  Positioned(
+                    top: 15,
+                    right: 15,
+                    child: StreamBuilder<DocumentSnapshot>(
+                      stream: FirebaseFirestore.instance.collection('users').doc(user.uid).collection('favorites').doc(widget.produk['nama']).snapshots(),
+                      builder: (context, snapshot) {
+                        bool isFav = snapshot.hasData && snapshot.data!.exists;
+                        return GestureDetector(
+                          onTap: () => _toggleFavorite(user.uid, isFav),
+                          child: CircleAvatar(
+                            backgroundColor: Colors.white,
+                            radius: 20,
+                            child: Icon(
+                              isFav ? Icons.favorite : Icons.favorite_border,
+                              color: isFav ? Colors.red : Colors.grey,
+                              size: 22,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
             ),
             Padding(
               padding: const EdgeInsets.all(20.0),
@@ -201,17 +296,39 @@ class _DetailProdukPageState extends State<DetailProdukPage> {
                     ],
                   ),
                   const SizedBox(height: 40),
-                  ElevatedButton(
-                    onPressed: _isDrafting ? null : _buatDrafPesanan,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFC68B59),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      minimumSize: const Size.fromHeight(50),
-                    ),
-                    child: _isDrafting
-                        ? const CircularProgressIndicator(color: Colors.white)
-                        : const Text("Beli Sekarang", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                  
+                  // DUA TOMBOL BERDAMPINGAN: Keranjang & Beli Sekarang (Sesuai Gambar Acuan)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _isAddingToCart ? null : _masukkanKeranjang,
+                          icon: _isAddingToCart 
+                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.add_shopping_cart, color: Color(0xFFC68B59)),
+                          label: const Text("Keranjang", style: TextStyle(color: Color(0xFFC68B59), fontWeight: FontWeight.bold)),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Color(0xFFC68B59), width: 1.5),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: _isDrafting ? null : _buatDrafPesanan,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFC68B59),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                          ),
+                          child: _isDrafting
+                              ? const CircularProgressIndicator(color: Colors.white)
+                              : const Text("Beli Sekarang", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

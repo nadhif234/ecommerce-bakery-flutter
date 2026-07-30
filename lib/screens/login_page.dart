@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'register_page.dart';
 import 'main_navigation.dart';
+import 'package:cloud_firestore/cloud_firestore.dart'; // TAMBAHAN IMPOR
+import 'admin_dashboard.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -22,21 +24,37 @@ class _LoginPageState extends State<LoginPage> {
     setState(() => _isLoading = true);
 
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
+      UserCredential userCredential = await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
       );
+
+      // SINKRONISASI ROLE: Periksa apakah user yang login ini terdaftar sebagai Admin atau Customer
+      final doc = await FirebaseFirestore.instance.collection('users').doc(userCredential.user!.uid).get();
+      String role = 'customer';
+      if (doc.exists) {
+        role = doc.get('role') ?? 'customer';
+      }
+
       if (!mounted) return;
-       if (!mounted) return;
-      if (Navigator.canPop(context)) {
-        Navigator.pop(context); // Kembali ke halaman sebelumnya (Checkout/Profil)
-      } else {
+
+      // Jika perannya adalah Admin, arahkan ke Dashboard Admin
+      if (role == 'admin') {
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (context) => const MainNavigation()),
+          MaterialPageRoute(builder: (context) => const AdminDashboard()),
         );
+      } else {
+        // Jika perannya Customer/Tamu, kembalikan ke halaman navigasi utama
+        if (Navigator.canPop(context)) {
+          Navigator.pop(context); 
+        } else {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const MainNavigation()),
+          );
+        }
       }
-     
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

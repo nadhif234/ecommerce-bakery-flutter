@@ -1,10 +1,13 @@
-import 'dart:io'; // Diperlukan untuk memuat gambar profil lokal
+import 'dart:io'; // Diperlukan untuk memuat gambar galeri lokal HP
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:firebase_auth/firebase_auth.dart'; // Autentikasi
-import 'package:cloud_firestore/cloud_firestore.dart'; // Sinkronisasi Profil Firestore
+import 'package:cloud_firestore/cloud_firestore.dart'; // Sinkronisasi database Firestore
 import '../services/location_service.dart';
 import 'detail_produk_page.dart';
+import 'notifications_page.dart';
+import 'cart_page.dart';
+import 'login_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -21,20 +24,18 @@ class _HomePageState extends State<HomePage> {
   String _profileName = "Pelanggan";
   String? _profileImagePath;
 
-  // ==========================================
-  // TAMBAHAN: VARIABEL LOGIKA PENYARINGAN (FILTER)
-  // ==========================================
+  // STATE VARIABEL UNTUK PENYARINGAN (FILTER) DINAMIS
   String _searchQuery = "";
-  String? _selectedCategory; // Menyimpan kategori yang sedang aktif
+  String? _selectedCategory; // Menyimpan nama kategori yang sedang dipilih
   final TextEditingController _searchController = TextEditingController();
 
-  // 1. DAFTAR BANNER DISKON (Sesuai Persis Tautan Gambar Anda)
+  // 1. DAFTAR BANNER DISKON DENGAN GAMBAR UTAMA ICONS8 COLOR
   final List<Map<String, dynamic>> _bannerList = const [
     {
       "diskon": "20%",
       "judul": "Beli Roti Tawar Spesial",
       "subjudul": "Roti empuk bergizi dipanggang hangat",
-      "gambar": "https://img.icons8.com/emoji/256/bread-emoji.png",
+      "gambar": "https://img.icons8.com/color/256/bread.png",
     },
     {
       "diskon": "15%",
@@ -50,15 +51,15 @@ class _HomePageState extends State<HomePage> {
     },
   ];
 
-  // 2. DAFTAR KATEGORI (Sesuai Persis Tautan Gambar Anda)
+  // 2. DAFTAR KATEGORI DENGAN GAMBAR KARTUN TRANSPARAN ICONS8 COLOR
   final List<Map<String, String>> _categories = const [
     {
       "nama": "Roti Tawar",
-      "gambar": "https://img.icons8.com/emoji/256/bread-emoji.png",
+      "gambar": "https://img.icons8.com/color/256/bread.png",
     },
     {
       "nama": "Croissant",
-      "gambar": "https://img.icons8.com/emoji/256/croissant-emoji.png",
+      "gambar": "https://img.icons8.com/color/256/croissant.png",
     },
     {"nama": "Kue", "gambar": "https://img.icons8.com/color/256/cake.png"},
     {
@@ -67,62 +68,6 @@ class _HomePageState extends State<HomePage> {
     },
   ];
 
-  // Daftar Produk Utama (Ditambahkan tag 'kategori' agar filter bisa mendeteksi produk)
-  final List<Map<String, dynamic>> _produkList = const [
-    {
-      "nama": "Croissant Cokelat Keju",
-      "harga": 18000,
-      "deskripsi": "Croissant renyah berlapis cokelat Belgia hangat.",
-      "gambar":
-          "https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=400",
-      "label": "Freshly Baked",
-      "kategori": "Croissant" // Tambahan
-    },
-    {
-      "nama": "Roti Tawar Gandum",
-      "harga": 15000,
-      "deskripsi": "Roti gandum utuh organik kaya serat sehat.",
-      "gambar":
-          "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=400",
-      "label": "Premium Quality",
-      "kategori": "Roti Tawar" // Tambahan
-    },
-    {
-      "nama": "Kue Tiramisu Klasik",
-      "harga": 35000,
-      "deskripsi": "Kue tiramisu lembut dengan aroma espresso asli.",
-      "gambar":
-          "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=400",
-      "label": "Freshly Baked",
-      "kategori": "Kue" // Tambahan
-    },
-    {
-      "nama": "Donat Gula Lembut",
-      "harga": 10000,
-      "deskripsi": "Donat kentang empuk bertabur gula salju manis.",
-      "gambar":
-          "https://images.unsplash.com/photo-1551024601-bec78aea704b?w=400",
-      "label": "Best Seller",
-      "kategori": "Donat" // Tambahan
-    },
-  ];
-
-  // ==========================================
-  // TAMBAHAN: LOGIKA GETTER PENYARINGAN PRODUK
-  // ==========================================
-  List<Map<String, dynamic>> get _filteredProducts {
-    return _produkList.where((prod) {
-      if (_selectedCategory != null && prod['kategori'] != _selectedCategory) {
-        return false;
-      }
-      if (_searchQuery.isNotEmpty &&
-          !prod['nama'].toLowerCase().contains(_searchQuery.toLowerCase())) {
-        return false;
-      }
-      return true;
-    }).toList();
-  }
-
   @override
   void initState() {
     super.initState();
@@ -130,16 +75,13 @@ class _HomePageState extends State<HomePage> {
     _loadProfileData(); // Memuat data profil saat inisialisasi halaman
   }
 
-  // ==========================================
-  // TAMBAHAN: DISPOSE CONTROLLER
-  // ==========================================
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
   }
 
-  // Fungsi sinkronisasi profil pengguna dari database Firestore
+  // Fungsi sinkronisasi profil pengguna dari database Firestore secara otomatis
   Future<void> _loadProfileData() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
@@ -187,11 +129,30 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  // Fungsi Pembantu Pemuat Gambar Roti Otomatis (Mendukung URL Internet & File Lokal Galeri HP)
+  Widget _buildProductImage(String? path) {
+    if (path == null || path.isEmpty) {
+      return const Icon(Icons.bakery_dining, size: 50, color: Color(0xFFC68B59));
+    }
+    if (path.startsWith('http')) {
+      return Image.network(
+        path,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => const Icon(Icons.broken_image, size: 50, color: Color(0xFFC68B59)),
+      );
+    }
+    if (File(path).existsSync()) {
+      return Image.file(
+        File(path),
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => const Icon(Icons.broken_image, size: 50, color: Color(0xFFC68B59)),
+      );
+    }
+    return const Icon(Icons.bakery_dining, size: 50, color: Color(0xFFC68B59));
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Memanggil produk yang telah disaring secara dinamis
-    final listTampil = _filteredProducts; 
-
     return Scaffold(
       backgroundColor: const Color(0xFF4E342E), // Latar belakang cokelat pekat
       body: Column(
@@ -223,8 +184,7 @@ class _HomePageState extends State<HomePage> {
                               ),
                             ),
                             SizedBox(
-                              width:
-                                  120, // Membatasi lebar teks agar tidak menabrak ikon kanan
+                              width: 120, // Membatasi lebar teks agar tidak menabrak ikon kanan
                               child: Text(
                                 _profileName,
                                 style: const TextStyle(
@@ -240,19 +200,37 @@ class _HomePageState extends State<HomePage> {
                       ],
                     ),
 
-                    // Kanan Atas: Ikon Notifikasi & Keranjang
-                    const Row(
+                    // Kanan Atas: Ikon Notifikasi & Keranjang Belanja Aktif (Bisa Diklik)
+                    Row(
                       children: [
-                        Icon(
-                          Icons.notifications_none_outlined,
-                          color: Colors.white,
-                          size: 26,
+                        IconButton(
+                          icon: const Icon(Icons.notifications_none_outlined, color: Colors.white, size: 26),
+                          onPressed: () {
+                            // Beralih ke halaman Notifikasi
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (context) => const NotificationsPage()),
+                            );
+                          },
                         ),
-                        SizedBox(width: 16),
-                        Icon(
-                          Icons.shopping_cart_outlined,
-                          color: Colors.white,
-                          size: 26,
+                        const SizedBox(width: 8),
+                        IconButton(
+                          icon: const Icon(Icons.shopping_cart_outlined, color: Colors.white, size: 26),
+                          onPressed: () {
+                            final user = FirebaseAuth.instance.currentUser;
+                            if (user == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Silakan login terlebih dahulu untuk membuka keranjang!')),
+                              );
+                              Navigator.push(context, MaterialPageRoute(builder: (context) => const LoginPage()));
+                            } else {
+                              // Beralih ke halaman Keranjang Belanja asli
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (context) => const CartPage()),
+                              );
+                            }
+                          },
                         ),
                       ],
                     ),
@@ -260,12 +238,12 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 15),
 
-                // KOLOM PENCARIAN OVAL PREMIUM AKTIF DENGAN DETEKTOR KETIKAN
+                // KOLOM PENCARIAN OVAL PREMIUM AKTIF
                 TextField(
-                  controller: _searchController, // TAMBAHAN
+                  controller: _searchController,
                   onChanged: (value) {
                     setState(() {
-                      _searchQuery = value; // TAMBAHAN: Memicu filter pencarian real-time
+                      _searchQuery = value; // Memicu filter pencarian real-time
                     });
                   },
                   style: const TextStyle(
@@ -378,6 +356,15 @@ class _HomePageState extends State<HomePage> {
                                           fontSize: 10,
                                         ),
                                       ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        _gpsCoordinates.replaceAll("\n", " "),
+                                        style: const TextStyle(
+                                          fontSize: 8,
+                                          color: Color(0xFF8D6E63),
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -433,7 +420,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Row Kategori dengan Selektor State Dinamis
+                    // Row Kategori dengan Ikon Ilustrasi Kartun Transparan ICONS8 COLOR
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 18.0),
                       child: Row(
@@ -462,9 +449,44 @@ class _HomePageState extends State<HomePage> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Grid View Kartu Produk yang Menyaring Dinamis (listTampil)
-                    listTampil.isEmpty
-                        ? const Center(
+                    // MENGGUNAKAN STREAMBUILDER FIRESTORE (Penyaringan Terintegrasi Real-Time)
+                    StreamBuilder<QuerySnapshot>(
+                      stream: FirebaseFirestore.instance.collection('products').snapshots(),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState == ConnectionState.waiting) {
+                          return const Center(child: CircularProgressIndicator(color: Color(0xFFC68B59)));
+                        }
+                        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                          return const Center(child: Text("Tidak ada produk tersedia di server."));
+                        }
+
+                        // Mengonversi data stream dari Firestore menjadi Map
+                        final rawList = snapshot.data!.docs;
+                        final List<Map<String, dynamic>> convertedList = rawList.map((doc) {
+                          var d = doc.data() as Map<String, dynamic>;
+                          return {
+                            "nama": d['nama'] ?? 'Roti',
+                            "harga": d['harga'] ?? 0,
+                            "deskripsi": d['deskripsi'] ?? '',
+                            "gambar": d['gambar'] ?? "https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=400",
+                            "label": d['label'] ?? "Freshly Baked",
+                            "kategori": d['kategori'] ?? "Croissant",
+                          };
+                        }).toList();
+
+                        // Menyaring produk lokal berdasarkan input ketikan & kategori pilihan secara dinamis
+                        final listTampil = convertedList.where((prod) {
+                          if (_selectedCategory != null && prod['kategori'] != _selectedCategory) {
+                            return false;
+                          }
+                          if (_searchQuery.isNotEmpty && !prod['nama'].toLowerCase().contains(_searchQuery.toLowerCase())) {
+                            return false;
+                          }
+                          return true;
+                        }).toList();
+
+                        if (listTampil.isEmpty) {
+                          return const Center(
                             child: Padding(
                               padding: EdgeInsets.symmetric(vertical: 40.0),
                               child: Text(
@@ -472,188 +494,189 @@ class _HomePageState extends State<HomePage> {
                                 style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold),
                               ),
                             ),
-                          )
-                        : Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 18.0),
-                            child: GridView.builder(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 2,
-                                    childAspectRatio: 0.74,
-                                    crossAxisSpacing: 14,
-                                    mainAxisSpacing: 14,
-                                  ),
-                              itemCount: listTampil.length, // TAMBAHAN
-                              itemBuilder: (context, index) {
-                                final prod = listTampil[index]; // TAMBAHAN
-                                return GestureDetector(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) =>
-                                            DetailProdukPage(produk: prod),
+                          );
+                        }
+
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 18.0),
+                          child: GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  childAspectRatio: 0.74,
+                                  crossAxisSpacing: 14,
+                                  mainAxisSpacing: 14,
+                                ),
+                            itemCount: listTampil.length,
+                            itemBuilder: (context, index) {
+                              final prod = listTampil[index];
+                              return GestureDetector(
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) =>
+                                          DetailProdukPage(produk: prod),
+                                    ),
+                                  );
+                                },
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(18),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(
+                                          0xFF4E342E,
+                                        ).withValues(alpha: 0.05),
+                                        blurRadius: 12,
+                                        spreadRadius: 1,
+                                        offset: const Offset(0, 6),
                                       ),
-                                    );
-                                  },
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(18),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: const Color(
-                                            0xFF4E342E,
-                                          ).withValues(alpha: 0.05),
-                                          blurRadius: 12,
-                                          spreadRadius: 1,
-                                          offset: const Offset(0, 6),
+                                    ],
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(12.0),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Stack(
+                                            children: [
+                                              Container(
+                                                width: double.infinity,
+                                                decoration: BoxDecoration(
+                                                  borderRadius:
+                                                      BorderRadius.circular(14),
+                                                ),
+                                                clipBehavior: Clip.antiAlias,
+                                                child: _buildProductImage(prod['gambar']), // Pemuat gambar otomatis pintar
+                                              ),
+                                              Positioned(
+                                                top: 8,
+                                                left: 8,
+                                                child: Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 5,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(
+                                                      0xFF4E342E,
+                                                    ).withValues(alpha: 0.85),
+                                                    borderRadius:
+                                                        BorderRadius.circular(20),
+                                                  ),
+                                                  child: Text(
+                                                    prod['label'],
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 8,
+                                                      fontWeight: FontWeight.bold,
+                                                      letterSpacing: 0.5,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          prod['nama'],
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13,
+                                            color: Color(0xFF4E342E),
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: 4),
+                                        const Row(
+                                          children: [
+                                            Icon(
+                                              Icons.star,
+                                              color: Colors.amber,
+                                              size: 14,
+                                            ),
+                                            SizedBox(width: 4),
+                                            Text(
+                                              "4.0",
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: Colors.grey,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Text(
+                                              "Rp ${prod['harga']}",
+                                              style: const TextStyle(
+                                                color: Color(0xFFC68B59),
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 13,
+                                              ),
+                                            ),
+                                            GestureDetector(
+                                              onTap: () {
+                                                Navigator.push(
+                                                  context,
+                                                  MaterialPageRoute(
+                                                    builder: (context) =>
+                                                        DetailProdukPage(
+                                                          produk: prod,
+                                                        ),
+                                                  ),
+                                                );
+                                              },
+                                              child: Container(
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  boxShadow: [
+                                                    BoxShadow(
+                                                      color: const Color(
+                                                        0xFFC68B59,
+                                                      ).withValues(alpha: 0.3),
+                                                      blurRadius: 6,
+                                                      spreadRadius: 1,
+                                                      offset: const Offset(0, 3),
+                                                    ),
+                                                  ],
+                                                ),
+                                                child: const CircleAvatar(
+                                                  radius: 14,
+                                                  backgroundColor: Color(
+                                                    0xFFC68B59,
+                                                  ),
+                                                  child: Icon(
+                                                    Icons.add,
+                                                    size: 14,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ],
                                     ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(12.0),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Expanded(
-                                            child: Stack(
-                                              children: [
-                                                Container(
-                                                  width: double.infinity,
-                                                  decoration: BoxDecoration(
-                                                    borderRadius:
-                                                        BorderRadius.circular(14),
-                                                  ),
-                                                  clipBehavior: Clip.antiAlias,
-                                                  child: Image.network(
-                                                    prod['gambar'],
-                                                    fit: BoxFit.cover,
-                                                  ),
-                                                ),
-                                                Positioned(
-                                                  top: 8,
-                                                  left: 8,
-                                                  child: Container(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 10,
-                                                          vertical: 5,
-                                                        ),
-                                                    decoration: BoxDecoration(
-                                                      color: const Color(
-                                                        0xFF4E342E,
-                                                      ).withValues(alpha: 0.85),
-                                                      borderRadius:
-                                                          BorderRadius.circular(20),
-                                                    ),
-                                                    child: Text(
-                                                      prod['label'],
-                                                      style: const TextStyle(
-                                                        color: Colors.white,
-                                                        fontSize: 8,
-                                                        fontWeight: FontWeight.bold,
-                                                        letterSpacing: 0.5,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(height: 10),
-                                          Text(
-                                            prod['nama'],
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 13,
-                                              color: Color(0xFF4E342E),
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          const SizedBox(height: 4),
-                                          const Row(
-                                            children: [
-                                              Icon(
-                                                Icons.star,
-                                                color: Colors.amber,
-                                                size: 14,
-                                              ),
-                                              SizedBox(width: 4),
-                                              Text(
-                                                "4.0",
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  color: Colors.grey,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 10),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Text(
-                                                "Rp ${prod['harga']}",
-                                                style: const TextStyle(
-                                                  color: Color(0xFFC68B59),
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 13,
-                                                ),
-                                              ),
-                                              GestureDetector(
-                                                onTap: () {
-                                                  Navigator.push(
-                                                    context,
-                                                    MaterialPageRoute(
-                                                      builder: (context) =>
-                                                          DetailProdukPage(
-                                                            produk: prod,
-                                                          ),
-                                                    ),
-                                                  );
-                                                },
-                                                child: Container(
-                                                  decoration: BoxDecoration(
-                                                    shape: BoxShape.circle,
-                                                    boxShadow: [
-                                                      BoxShadow(
-                                                        color: const Color(
-                                                          0xFFC68B59,
-                                                        ).withValues(alpha: 0.3),
-                                                        blurRadius: 6,
-                                                        spreadRadius: 1,
-                                                        offset: const Offset(0, 3),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  child: const CircleAvatar(
-                                                    radius: 14,
-                                                    backgroundColor: Color(
-                                                      0xFFC68B59,
-                                                    ),
-                                                    child: Icon(
-                                                      Icons.add,
-                                                      size: 14,
-                                                      color: Colors.white,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
                                   ),
-                                );
-                              },
-                            ),
+                                ),
+                              );
+                            },
                           ),
+                        );
+                      },
+                    ),
                   ],
                 ),
               ),

@@ -27,10 +27,17 @@ class _RegisterPageState extends State<RegisterPage> {
         password: _passwordController.text.trim(),
       );
 
+      // SISTEM SELEKTOR OTOMATIS: Jika email mengandung kata "admin", jadikan perannya sebagai Admin
+      String role = 'customer';
+      if (_emailController.text.trim().toLowerCase().contains('admin')) {
+        role = 'admin';
+      }
+
       await FirebaseFirestore.instance.collection('users').doc(credential.user!.uid).set({
         'nama': _namaController.text.trim(),
         'telepon': _teleponController.text.trim(),
         'email': _emailController.text.trim(),
+        'role': role, // Menyimpan hak peran (Admin / Customer)
         'createdAt': FieldValue.serverTimestamp(),
       });
 
@@ -48,7 +55,6 @@ class _RegisterPageState extends State<RegisterPage> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
